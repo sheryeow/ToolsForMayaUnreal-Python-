@@ -196,6 +196,7 @@ def export_anim_to_unreal(fbx_output, target_skeleton, start_frame=None, end_fra
                 f"Bake produced no keys on {target_skeleton}. "
                 "Check that the constraints actually drive these joints."
             )
+            
     # fbx export command
         cmds.select(target_skeleton, hi=True)
         ### sanity check ###
@@ -203,7 +204,6 @@ def export_anim_to_unreal(fbx_output, target_skeleton, start_frame=None, end_fra
         print(cmds.listConnections(target_skeleton + ".rotate", s=True, d=False))
         print(cmds.listConnections(target_skeleton + ".translate", s=True, d=False))
         print("selected:", len(cmds.ls(selection=True)))
-
         cmds.file(fbx_output, force=True, type="FBX export", exportSelected=True)
         print(f"Exported {fbx_output} (frames {start_frame}-{end_frame})")
 
@@ -212,7 +212,9 @@ def export_anim_to_unreal(fbx_output, target_skeleton, start_frame=None, end_fra
             if value is not None:
                 mel.eval(f"{name} -v {value};")
         if old_ver:
-            mel.eval(f'FBXExportFileVersion {old_ver}')
+            mel.eval(f'FBXExportFileVersion "{old_ver}";')
+        if baked:
+            cmds.undo()
 ################ UI Entry ########################
 _win = None
 
