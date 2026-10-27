@@ -27,6 +27,7 @@ class AnimExporterWindow(QtWidgets.QDialog):
         self.main_layout.addWidget(explain_text)
 
         #set export directory
+        
         scene = cmds.file(q=True, sceneName=True)
         self.export_dir = os.path.dirname(scene) if scene else(cmds.workspace(q=True, rd=True)or "")
 
@@ -103,7 +104,7 @@ class AnimExporterWindow(QtWidgets.QDialog):
             cmds.warning(f"Export failed: {exc}")
             return
         self.status.setText(f"Exported {fbx_output}")
-        cmds.inViewMessage(amg=f"FBX written: <hl>(os.path.basename{fbx_output}</hl>",
+        cmds.inViewMessage(amg=f"FBX written: <hl>{os.path.basename(fbx_output)}</hl>",
                            pos="botCenter", fade=True)
 
 ############# Helper Function #############
@@ -138,69 +139,15 @@ def get_anim_range(nodes,start_frame=None,end_frame=None):
         times = [lo, hi]
     return int(min(times)),int(max(times))
 
-def get_rig_top(node):
-    """Top-most transform above node - normally the group holding joints + controls."""
-    parent = cmds.listRelatives(node, parent=True, fullPath=True)
-    while parent:
-        node = parent[0]
-        parent = cmds.listRelatives(node, parent=True, fullPath=True)
-    return node
-
 ############# Exporting Function #############
 
 def export_anim_to_unreal(fbx_output, target_skeleton, start_frame=None, end_frame=None):
     #get timing based on the actual keyframes that has been used and check if there's any animation beforehand
-    nodes = [target_skeleton] + (cmds.listRelatives(duplicated_root, ad=True, fullPath=True) or [])
-    start_frame, end_frame = get_anim_range(nodes, start_frame, end_frame)
-    
-    #duplicate so its non destructive 
-    duplicated_root = cmds.duplicate(get_rig_top(target_skeleton))[0]
 
-    def _parent(n):
-        p = cmds.listRelatives(n, parent=True, fullPath=True)
-        return p[0] if p else None
+    joints = [target_skeleton] + (cmds.listRelatives(target_skeleton, ad=True, fullPath=True) or [])
+    start_frame, end_frame = get_anim_range(joints, start_frame, end_frame)
 
-    def _joints():
-        return [n for n in cmds.listRelatives(duplicated_root, ad=True, fullPath=True) or []
-                if cmds.objExists(n) and cmds.nodeType(n) == "joint"]
-
-    cmds.select(duplicated_root, hi=True)
-
-    cmds.bakeResults(
-        simulation=True, 
-        t=(start_frame, end_frame), 
-        sampleBy=1, 
-        disableImplicitControl=True, 
-        preserveOutsideKeys=True, 
-        sparseAnimCurveBake=False, 
-        removeBakedAttributeFromLayer=False, 
-        removeBakedAnimFromLayer=False, 
-        bakeOnOverrideLayer=False, 
-        minimizeRotation=True, 
-        controlPoints=False, 
-        shape=True
-    )
-    dup_joints = _joints()
-    if not dup_joints:
-        raise RuntimeError(f"No joints under {duplicated_root}")
-    if not any(keytime([j]) for j in dup_joints):
-        raise RuntimeError(
-            f"Bake produced no curves on {target_skeleton}; the duplicate was never driven. "
-            f"The controllers/IK are probably outside {duplicated_root}."
-            )
-
-    # clean non joint nodes like constraint and stuff
-    all_the_nodes = cmds.listRelatives(duplicated_root, ad=True, fullPath=True) or []
-    for node in all_the_nodes:
-        if not cmds.objExists(node):
-            continue
-        if cmds.listRelatives(node, ad=True, type="joint"):
-            continue
-        cmds.delete(node)
-    export_roots = [j for j in _joints()
-                    if _parent(j) is None or cmds.nodeType(_parent(j)) != "joint"]
-    if not export_roots:
-        raise RuntimeError("No joints left to export.")
+    # change function again as the fbx exporter doesnt bake it properly, as some rigs might use a proxy skeleton for the rig control so that the original skeleton remains clean(advanced skeleton rig)
 
     # save current fbx export setting to implement it back later
     # check if fbx plugin is loaded or not
@@ -218,14 +165,47 @@ def export_anim_to_unreal(fbx_output, target_skeleton, start_frame=None, end_fra
 
     old_settings = {name: getFBXPlug(name) for name in settings}
     old_ver = getFBXPlug("FBXExportFileVersion")
+    baked = False
+
     try:
         for name, value in settings.items():
             mel.eval(f"{name} -v {value};")
         mel.eval('FBXExportFileVersion "FBX201400";') #FBX version can be change, but assumed that 2014 is the version to go
-        
+
+        # bake the animation beforehand 
+        cmds.select(joints)
+        cmds.bakeResults(
+            simulation=True,
+            t=(start_frame, end_frame),
+            sampleBy=1,
+            disableImplicitControl=True,
+            preserveOutsideKeys=True,
+            sparseAnimCurveBake=False,
+            removeBakedAttributeFromLayer=False,
+            removeBakedAnimFromLayer=False,
+            bakeOnOverrideLayer=False,
+            minimizeRotation=True,
+            controlPoints=False,
+            shape=True,
+        )
+        baked = True
+        baked_keys = sum(cmds.keyframe(j, q=True, keyframeCount=True) or 0 for j in joints)
+
+        if not baked_keys:
+            raise RuntimeError(
+                f"Bake produced no keys on {target_skeleton}. "
+                "Check that the constraints actually drive these joints."
+            )
+            
     # fbx export command
-        cmds.select(duplicated_root, hi=True)
+        cmds.select(target_skeleton, hi=True)
+        ### sanity check ###
+        print("range:", start_frame, end_frame)
+        print(cmds.listConnections(target_skeleton + ".rotate", s=True, d=False))
+        print(cmds.listConnections(target_skeleton + ".translate", s=True, d=False))
+        print("selected:", len(cmds.ls(selection=True)))
         cmds.file(fbx_output, force=True, type="FBX export", exportSelected=True)
+        print(f"Exported {fbx_output} (frames {start_frame}-{end_frame})")
 
     finally:
         for name, value in old_settings.items():
@@ -233,11 +213,8 @@ def export_anim_to_unreal(fbx_output, target_skeleton, start_frame=None, end_fra
                 mel.eval(f"{name} -v {value};")
         if old_ver:
             mel.eval(f'FBXExportFileVersion "{old_ver}";')
-    #clean up the scene
-        if cmds.objExists(duplicated_root):
-            cmds.delete(duplicated_root)
-        print("Baked and Exported")
-
+        if baked:
+            cmds.undo()
 ################ UI Entry ########################
 _win = None
 
