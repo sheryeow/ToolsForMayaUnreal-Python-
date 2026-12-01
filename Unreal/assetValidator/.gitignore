@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.vs/
+.idea/
+Saved/
+Intermediate/
+DerivedDataCache/
+Binaries/
+*.uasset

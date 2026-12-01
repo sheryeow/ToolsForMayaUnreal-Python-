@@ -1,0 +1,31 @@
+{
+  "prefix_map": {
+    "StaticMesh": "SM_",
+    "SkeletalMesh": "SK_",
+    "Skeleton": "SKEL_",
+    "Material": "M_",
+    "MaterialInstanceConstant": "MI_",
+    "MaterialFunction": "MF_",
+    "Blueprint": "BP_",
+    "WidgetBlueprint": "WBP_",
+    "AnimSequence": "A_",
+    "AnimBlueprint": "ABP_",
+    "AnimMontage": "AM_",
+    "BlendSpace": "BS_",
+    "NiagaraSystem": "NS_",
+    "NiagaraEmitter": "NE_",
+    "SoundWave": "SW_",
+    "SoundCue": "S_"
+  },
+  "texture_suffixes": ["_BC", "_N", "_ORM", "_E", "_M", "_R", "_AO"],
+  "texture_max_size": {
+    "characters": 2048,
+    "props": 1024,
+    "background": 512
+  },
+  "texture_default_max_size": 4096,
+  "forbidden_path_segments": ["Developers"],
+  "tri_count_lod_threshold": 5000,
+  "row_data_class": "/Game/Validation/BP_ValidationRowData",
+  "unused_ignore_classes": ["World", "LandscapeStreamingProxy", "Level"]
+}
